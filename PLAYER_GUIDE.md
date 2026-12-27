@@ -119,7 +119,13 @@ For different servers or campaigns, keep separate profiles so the same character
 ## Adaptive Characters
 The **Adaptive** tab contains Correction Learning and Character Development. Correction Learning compares an AI-authored draft with the final edited version that actually appears in the NWN log and gradually learns recurring style preferences. A one-off edit should not redefine the character.
 
-Character Development is approval-based. Role Weaver may propose a durable change when repeated IC portrayal suggests the character has genuinely evolved, but the proposal has no effect until you press **Approve Selected**. You may reject a proposal or later remove an approval. The original character profile remains authoritative and is not rewritten automatically.
+Character Development is approval-based. Role Weaver considers all in-character
+chat recorded in the game log, including lines you typed manually and other
+players' replies as context. A proposed change needs repeated evidence from
+your character's own words or actions; another player's description alone is
+not enough. The proposal has no effect until you press **Approve Selected**.
+You may reject a proposal or later remove an approval. The original character
+profile remains authoritative and is not rewritten automatically.
 
 ## Recovery features
 

@@ -75,6 +75,13 @@ The Windows and Linux clients now provide a resizable Translation window beside
 Activity. **Translate Last 3** translates the newest incoming game-chat lines;
 **Continuous Translation** processes new incoming lines as they arrive.
 
+**Translation Mode** in the AI Draft tab is enabled by default for existing
+users. Uncheck it to hide the Translation window, Language Settings tab, and
+second draft editor. F8 candidates, F9 drafts, and editor revisions then use
+the selected game language in one editable draft box. Pasting uses that box
+directly. Re-enable Translation Mode to return to the two-editor workflow;
+if the single draft changed, translate it again before posting.
+
 The **Language Settings** page selects the user's language, game language,
 incoming auto-detection, and protected terminology. F8 candidates and F9 replies
 are drafted in the user's language. A second editable editor contains the game-

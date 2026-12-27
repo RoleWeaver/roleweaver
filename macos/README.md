@@ -1,6 +1,6 @@
 # Role Weaver for macOS
 
-This folder contains Role Weaver v1.3.2 for macOS. The GitHub Actions workflow compiles `RoleWeaver.app` for Apple Silicon and Intel Macs.
+This folder contains Role Weaver v1.3.3 for macOS. The GitHub Actions workflow compiles `RoleWeaver.app` for Apple Silicon and Intel Macs.
 
 For download and first-launch steps, see [INSTALL_MACOS.md](INSTALL_MACOS.md).
 

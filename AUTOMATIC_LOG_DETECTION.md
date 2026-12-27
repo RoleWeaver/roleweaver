@@ -1,6 +1,6 @@
 # Automatic World and Log Detection
 
-Role Weaver v1.2.3 does **not** ship with a named persistent-world server list.
+Role Weaver does **not** ship with a named persistent-world server list.
 
 Instead, it discovers worlds locally from the Neverwinter Nights client logs on the user's own computer. This keeps Role Weaver server-neutral while still isolating character profiles, lore, campaigns, rules, and memory by world.
 
@@ -8,12 +8,16 @@ Instead, it discovers worlds locally from the Neverwinter Nights client logs on 
 
 Role Weaver scans likely NWN client logs and looks for generic signals such as:
 
-- explicit `Welcome to ...` login text;
+- explicit `Connecting to server: ...` and `Welcome to ...` login text;
 - early onboarding greetings that identify a world;
-- area-entry messages such as `*Now Entering ...*` or `<< You have entered the area: ... >>`;
 - the structure of chat records written by NWN.
 
-If an explicit world name is not available, Role Weaver uses a conservative local label derived from the log, such as the root name of the current area. The detected label can remain entirely local.
+Area-entry messages are used for current-area context, never as world identity. If
+the log does not identify the world, Role Weaver uses a stable provisional ID
+based on the local log path. This keeps area changes from splitting a character's
+memory into separate world profiles. A new connection or a new log session with
+a different explicit welcome can establish a new world. When identity remains
+uncertain, select the desired local server profile manually.
 
 ## Adaptive log parsing
 

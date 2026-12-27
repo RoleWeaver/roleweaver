@@ -73,7 +73,8 @@ class DraftWorkflowMixin:
         reply = self.generate_reply()
         if reply:
             self._publish_draft(reply)
-            self.translate_draft(reply)
+            if self.settings.get("translation_mode", True):
+                self.translate_draft(reply)
         return reply
 
     def _publish_draft(self, reply):
@@ -103,7 +104,8 @@ class DraftWorkflowMixin:
             if seed else ""
         )
         target_language = self.settings.get(
-            "game_language" if language == "game" else "user_language", "English"
+            "game_language" if language == "game" or not self.settings.get("translation_mode", True)
+            else "user_language", "English"
         )
         reply = self.generate_reply(draft_instruction=instruction, language=target_language)
         if not reply:
@@ -116,5 +118,9 @@ class DraftWorkflowMixin:
             self.translation_status = "Game-language draft refined. Review before pasting."
         else:
             self._publish_draft(reply)
-            self.translation_status = "Your-language draft ready. Translate it when ready."
+            self.translation_status = (
+                "Your-language draft ready. Translate it when ready."
+                if self.settings.get("translation_mode", True)
+                else "Game-language draft ready for review."
+            )
         return reply

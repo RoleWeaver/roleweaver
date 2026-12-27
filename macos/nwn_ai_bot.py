@@ -147,26 +147,32 @@ def detect_world_from_log(log_path):
     """Infer a local display label and parser format from a log file.
 
     Detection is deliberately generic: no public server-name database or bundled
-    persistent-world list is used. Explicit 'Welcome to ...' text wins; otherwise
-    an area-root label is used as a conservative fallback.
+    persistent-world list is used. Connection and welcome text may identify a
+    world; area transitions never do.
     """
     text = _read_log_tail(log_path)
     if not text:
         return None
-    lines = text.splitlines()
+    lines = _current_log_session(text.splitlines())
     explicit = []
     onboarding = []
-    area_roots = []
+    connections = []
     for index, line in enumerate(lines):
         cleaned = clean_nwn_text(_strip_chat_window_prefix(line))
         if not cleaned:
             continue
+        connection = re.search(r"\bConnecting to server:\s*(.{2,90}?)\s*$", cleaned, re.IGNORECASE)
+        if connection:
+            connections.append(connection.group(1).strip(" .!-\t"))
         m = re.search(r"\bWelcome\s+to\s+(.+?)(?:!|\.{2,}|$)", cleaned, re.IGNORECASE)
         if m:
             label = m.group(1).strip(" .!-\t")
             label = re.sub(r"\s+-\s+https?://\S+.*$", "", label, flags=re.IGNORECASE).strip()
             lower = cleaned.casefold()
-            systemish = (cleaned.casefold().startswith("welcome to ") or "journal has been updated. welcome" in lower)
+            systemish = (
+                bool(re.match(r"^(?:\[(?:Server|System)\]\s*)?Welcome to ", cleaned, re.IGNORECASE))
+                or "journal has been updated. welcome" in lower
+            )
             if systemish and 2 <= len(label) <= 90:
                 explicit.append(label)
             # Many PWs announce themselves through an onboarding NPC. The first
@@ -180,25 +186,26 @@ def detect_world_from_log(log_path):
                 and ", " not in label
             ):
                 onboarding.append(label)
-        for pattern in GENERIC_AREA_PATTERNS:
-            am = pattern.search(cleaned)
-            if am:
-                area = am.group("area").strip().rstrip(".")
-                root = re.split(r"\s*[:\-]\s*", area, maxsplit=1)[0].strip()
-                if root and len(root) <= 70:
-                    area_roots.append(root)
-                break
-    label = explicit[0] if explicit else (onboarding[0] if onboarding else (area_roots[-1] if area_roots else ""))
+    # Area transitions are not world identities. An unrecognized log receives
+    # a path-specific provisional identity instead of a changing area name.
+    label = connections[-1] if connections else (explicit[0] if explicit else (onboarding[0] if onboarding else ""))
+    identity_source = (
+        "connection" if connections else "welcome" if explicit else "onboarding" if onboarding else "log"
+    )
     fmt = detect_log_format(text)
     if not label:
         # Keep identity local and useful without pretending we know the server name.
         label = Path(log_path).stem or "Detected World"
-    sid = "WORLD_" + _safe_server_id(label)
+    sid = (
+        "WORLD_log_" + uuid.uuid5(uuid.NAMESPACE_URL, str(Path(log_path).resolve()).casefold()).hex[:10]
+        if identity_source == "log" else "WORLD_" + _safe_server_id(label)
+    )
     return {
         "id": sid,
         "display_name": label,
         "log_path": str(Path(log_path)),
         "parser_profile": fmt,
+        "identity_source": identity_source,
         "last_seen": datetime.now().isoformat(timespec="seconds"),
     }
 
@@ -207,6 +214,23 @@ def register_discovered_server(settings, detected):
     if not detected:
         return settings
     discovered = dict(settings.get("discovered_servers", {}) or {})
+    # Preserve the user's existing world (and its character/memory directories)
+    # when the same log later contains only an area or a weaker welcome clue.
+    if detected.get("identity_source") in {"log", "onboarding"}:
+        path = str(Path(detected["log_path"]).resolve()).casefold()
+        preferred = settings.get("server_profile", "AUTO")
+        candidates = list(reversed(list(discovered.items())))
+        candidates.sort(key=lambda item: item[0] != preferred)
+        for known_id, known in candidates:
+            if (
+                known_id != "AUTO"
+                and isinstance(known, dict)
+                and known.get("log_path")
+                and str(Path(known["log_path"]).resolve()).casefold() == path
+            ):
+                detected["id"] = known_id
+                detected["display_name"] = known.get("display_name", detected["display_name"])
+                break
     sid = detected["id"]
     existing = dict(discovered.get(sid, {}) or {})
     existing.update(detected)
@@ -494,12 +518,18 @@ def _current_log_session(lines):
     """Return only the newest NWN log session.
 
     ``Messages for:`` is a timestamp in NWN client logs, not a character name.
-    The preceding divider/header is therefore used only as a session boundary.
+    A new connection marker also bounds the current world session.
     """
     header_index = -1
+    connection_index = -1
     for i, line in enumerate(lines):
         if MESSAGES_FOR_RE.match(clean_nwn_text(line).strip()):
             header_index = i
+        # A connection marker can start a new world inside the same client log.
+        if re.search(r"\bConnecting to server:\s*\S", clean_nwn_text(line), re.IGNORECASE):
+            connection_index = i
+    if connection_index > header_index:
+        return lines[connection_index:]
     if header_index >= 0:
         return lines[header_index + 1:]
     dividers = [i for i, line in enumerate(lines) if line.strip().startswith("--------------------------------")]
@@ -521,11 +551,8 @@ def detect_recent_nwn_character(log_path):
       3. Resolve that account to the character name from structured chat lines
          such as ``[Account] Character Name: [Talk] ...``.
 
-    Some persistent worlds do not expose a usable local join line. In that
-    case, use a deliberately conservative dominance heuristic: only accept a
-    speaker when they have at least three structured chat lines and clearly
-    outnumber the next-most-active speaker. Otherwise return an empty string
-    rather than displaying a false mismatch warning.
+    If the log does not identify the local account, return an empty string.
+    Another player's frequent chat is not evidence of the active character.
     """
     try:
         path = Path(log_path)
@@ -576,20 +603,6 @@ def detect_recent_nwn_character(log_path):
             # The most recent structured line from the local account is the
             # best indication if a server permits character switching.
             return matches[-1]
-
-    # Fallback for servers that do not expose a useful account join line.
-    # This works well for ordinary RP logs where the local player contributes
-    # repeatedly, but refuses to guess when the evidence is close/ambiguous.
-    if structured:
-        from collections import Counter
-        counts = Counter(speaker for _account, speaker in structured)
-        ranked = counts.most_common(2)
-        if ranked:
-            top_name, top_count = ranked[0]
-            second_count = ranked[1][1] if len(ranked) > 1 else 0
-            clear_lead = second_count == 0 or top_count >= max(3, int(second_count * 1.5 + 0.999))
-            if top_count >= 3 and clear_lead:
-                return top_name
 
     return ""
 
@@ -1318,7 +1331,7 @@ class NWNAIBot(DraftWorkflowMixin, AFKMixin):
         if event["self"]:
             return
 
-        if self.settings.get("translation_continuous", False):
+        if self.settings.get("translation_mode", True) and self.settings.get("translation_continuous", False):
             self.action_queue.put(("translate_chat", "new"))
 
         self.last_external_event = event
@@ -2070,6 +2083,8 @@ class NWNAIBot(DraftWorkflowMixin, AFKMixin):
         return tuple(line.strip() for line in raw.splitlines() if line.strip())
 
     def translate_recent_chat(self, *, only_new=False, limit=3):
+        if not self.settings.get("translation_mode", True):
+            return []
         rows = [row for row in self.context_rows() if not row.get("self")]
         if only_new:
             rows = [row for row in rows if int(row.get("id") or 0) > self.last_translated_context_id]
@@ -2365,7 +2380,7 @@ class NWNAIBot(DraftWorkflowMixin, AFKMixin):
             "15. Manual continuity records are authoritative. Do not contradict or silently remove them.\n"
             "16. correction_preferences may be inferred ONLY from repeated differences in PLAYER EDIT CORRECTION EXAMPLES. Describe stable editing preferences, not the content of a single scene. Preserve useful existing preferences unless later corrections clearly supersede them.\n"
             "17. shared_with_players records only important information THIS CHARACTER explicitly told a specific other player/character in the supplied IC conversation. Do not infer off-screen sharing, do not copy everything the other person said, and do not create entries for groups, places, or events as recipients. This is recall of what this character has revealed, not knowledge transfer into another character memory.\n"
-            "18. development_proposals are ONLY suggestions for durable character evolution. Propose one only when repeated IC portrayal provides meaningful evidence of a change in personality, speaking style, beliefs, goals, or relationship habits. Never auto-apply development. Never rewrite fixed biography/history, invent a change, or merely restate the explicit profile.\n"
+            "18. development_proposals are ONLY suggestions for durable character evolution. Consider the entire NEW TRANSCRIPT of in-character log chat, including the player's manually typed lines marked YOU, AI-assisted lines actually sent, and other characters' responses as context. Drafts and correction examples alone are not IC portrayal. Propose a change only when repeated words or actions of the PLAYER CHARACTER provide meaningful evidence of a change in personality, speaking style, beliefs, goals, or relationship habits; other characters' claims alone cannot establish that change. Never auto-apply development. Never rewrite fixed biography/history, invent a change, or merely restate the explicit profile.\n"
             "18. Do not propose development substantially equivalent to PLAYER-APPROVED DEVELOPMENT or anything listed as REJECTED DEVELOPMENT. A passing emotion, temporary guidance, one conversation, or one correction is not character development.\n\n"
             f"PLAYER CHARACTER: {self.settings.get('character_name', '')}\n"
             f"CURRENT AREA: {self.current_area or '(unknown)'}\n"
@@ -2898,7 +2913,7 @@ class NWNAIBot(DraftWorkflowMixin, AFKMixin):
 
 You are assisting live roleplay in {GAME_VERSIONS.get(self.settings.get("game_version", "nwn_ee"), "Neverwinter Nights")}.
 
-Write the draft in {language or self.settings.get("user_language", "English")} so the player can review and edit it before posting.
+Write the draft in {language or self.settings.get("user_language" if self.settings.get("translation_mode", True) else "game_language", "English")} so the player can review and edit it before posting.
 
 Output exactly ONE in-character chat entry suitable for sending directly into NWN.
 You may combine spoken dialogue and a short emote in the same entry.
@@ -2977,7 +2992,7 @@ Aim for a {length_guidance} response and keep it under {target_characters} chara
         instructions = f"""{self.character_prompt}{rules_block}
 
 You are assisting live roleplay in {GAME_VERSIONS.get(self.settings.get("game_version", "nwn_ee"), "Neverwinter Nights")}.
-Write every candidate in {self.settings.get("user_language", "English")} so the player can review it before translation.
+Write every candidate in {self.settings.get("user_language" if self.settings.get("translation_mode", True) else "game_language", "English")} so the player can review it before posting.
 Generate {count} meaningfully different candidate replies for the same moment.
 Each candidate must be a single in-character NWN chat entry.
 Do not include speaker labels or wrap spoken dialogue in quotation marks.

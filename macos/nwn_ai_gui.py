@@ -560,9 +560,10 @@ class NWNAIApp:
         )
         self.test_btn.pack(side="left", fill="x", expand=True, padx=(6, 0))
 
+        self.workflow_hint_var = tk.StringVar()
         ttk.Label(
             controls,
-            text="macOS automatic input requires Accessibility and Automation access. Run Keyboard Test before enabling AFK or Auto Send. Use these buttons to control Role Weaver.",
+            textvariable=self.workflow_hint_var,
             wraplength=320,
         ).pack(anchor="w", pady=(8, 0))
 
@@ -591,10 +592,12 @@ class NWNAIApp:
             bg="#1e1f22", bd=0, relief="flat",
         )
         upper_split.pack(fill="both", expand=True)
+        self.upper_split = upper_split
         activity = ttk.LabelFrame(upper_split, text="Activity / Conversation", padding=7)
         translation = ttk.LabelFrame(upper_split, text="Translation", padding=7)
         upper_split.add(activity, minsize=280, stretch="always")
         upper_split.add(translation, minsize=280, stretch="always")
+        self.translation_frame = translation
 
         activity_buttons = ttk.Frame(activity)
         activity_buttons.pack(fill="x", pady=(0, 7))
@@ -670,6 +673,8 @@ class NWNAIApp:
         lower_tabs.add(history_frame, text="History")
         lower_tabs.add(guardrail_frame, text="Guardrails & Usage")
         lower_tabs.add(language_frame, text="Language Settings")
+        self.lower_tabs = lower_tabs
+        self.language_frame = language_frame
         lower_tabs.add(update_frame, text="Updates")
         self._build_guardrails_usage_tab(guardrail_frame)
         self._build_language_settings_tab(language_frame)
@@ -705,6 +710,11 @@ class NWNAIApp:
         )
         self.length_mode_combo.pack(side="left", padx=(7, 0))
         self.length_mode_combo.bind("<<ComboboxSelected>>", self._on_length_mode_changed)
+        self.translation_mode_var = tk.BooleanVar(value=bool(self.settings.get("translation_mode", True)))
+        ttk.Checkbutton(
+            candidate_bar, text="Translation Mode", variable=self.translation_mode_var,
+            command=self._toggle_translation_mode,
+        ).pack(side="right")
 
         draft_editors = tk.PanedWindow(
             draft_frame, orient="vertical", sashwidth=6, bg="#1e1f22", bd=0
@@ -714,6 +724,9 @@ class NWNAIApp:
         game_draft_frame = ttk.LabelFrame(draft_editors, text="Draft in game language", padding=4)
         draft_editors.add(user_draft_frame, minsize=70, stretch="always")
         draft_editors.add(game_draft_frame, minsize=70, stretch="always")
+        self.draft_editors = draft_editors
+        self.user_draft_frame = user_draft_frame
+        self.game_draft_frame = game_draft_frame
         user_draft_buttons = ttk.Frame(user_draft_frame)
         user_draft_buttons.pack(fill="x", pady=(0, 5))
         self.regenerate_btn = ttk.Button(
@@ -794,6 +807,7 @@ class NWNAIApp:
             style="Accent.TButton",
         )
         self.paste_draft_btn.pack(side="right")
+        self._apply_translation_mode(initial=True)
 
         # Exact content used in the latest AI reply request. Read-only.
         ttk.Label(
@@ -1220,10 +1234,66 @@ class NWNAIApp:
         ttk.Button(buttons, text="Save Language Settings", command=self._save_language_settings, style="Accent.TButton").pack(side="right")
 
     def _save_language_settings(self):
-        self.settings.update(user_language=self.user_language_var.get() or "English", game_language=self.game_language_var.get() or "English", translation_auto_detect=bool(self.translation_auto_detect_var.get()), translation_continuous=bool(self.continuous_translation_var.get()), translation_protected_terms=self.translation_terms_text.get("1.0", "end-1c").strip())
+        self.settings.update(user_language=self.user_language_var.get() or "English", game_language=self.game_language_var.get() or "English", translation_auto_detect=bool(self.translation_auto_detect_var.get()), translation_mode=bool(self.translation_mode_var.get()), translation_continuous=bool(self.continuous_translation_var.get()), translation_protected_terms=self.translation_terms_text.get("1.0", "end-1c").strip())
         if self.bot:
-            self.bot.settings.update({key: self.settings[key] for key in ("user_language", "game_language", "translation_auto_detect", "translation_continuous", "translation_protected_terms")})
+            self.bot.settings.update({key: self.settings[key] for key in ("user_language", "game_language", "translation_auto_detect", "translation_mode", "translation_continuous", "translation_protected_terms")})
         core.save_settings(self.settings); self.translation_status_var.set("Language settings saved.")
+
+    def _toggle_translation_mode(self):
+        enabled = bool(self.translation_mode_var.get())
+        if not enabled:
+            self._source_draft_before_single = self.ai_draft_text.get("1.0", "end").strip()
+            self._game_draft_before_single = self.translated_draft_text.get("1.0", "end").strip()
+            if self._game_draft_before_single:
+                self._replace_draft_text(self.ai_draft_text, self._game_draft_before_single)
+        else:
+            current = self.ai_draft_text.get("1.0", "end").strip()
+            if current and current == getattr(self, "_game_draft_before_single", None):
+                self._replace_draft_text(self.ai_draft_text, getattr(self, "_source_draft_before_single", ""))
+            else:
+                self._replace_draft_text(self.translated_draft_text, "")
+                if self.bot:
+                    self.bot.translated_draft_source = ""
+        self._apply_translation_mode()
+        self.settings["translation_mode"] = enabled
+        if self.bot:
+            self.bot.settings["translation_mode"] = enabled
+            self.bot.last_draft = self.ai_draft_text.get("1.0", "end").strip()
+            self.bot.last_draft_version += 1
+            self.last_seen_draft_version = self.bot.last_draft_version
+        core.save_settings(self.settings)
+
+    def _apply_translation_mode(self, initial=False):
+        enabled = bool(self.translation_mode_var.get())
+        if enabled:
+            if str(self.translation_frame) not in tuple(map(str, self.upper_split.panes())):
+                self.upper_split.add(self.translation_frame, minsize=280, stretch="always")
+            if str(self.game_draft_frame) not in tuple(map(str, self.draft_editors.panes())):
+                self.draft_editors.add(self.game_draft_frame, minsize=70, stretch="always")
+            self.lower_tabs.tab(self.language_frame, state="normal")
+            self.user_draft_frame.configure(text="Draft in your language")
+            self.regenerate_btn.configure(text="Generate in My Language")
+            self.clear_draft_btn.configure(text="Clear Both")
+            self.f9_btn.configure(text="Generate + Translate (F9)")
+            self.workflow_hint_var.set("macOS automatic input requires Accessibility and Automation access. Run Keyboard Test before enabling AFK or Auto Send. Use these buttons to control Role Weaver.")
+            self.translate_draft_btn.pack(side="right")
+        else:
+            if str(self.translation_frame) in tuple(map(str, self.upper_split.panes())):
+                self.upper_split.forget(self.translation_frame)
+            if str(self.game_draft_frame) in tuple(map(str, self.draft_editors.panes())):
+                self.draft_editors.forget(self.game_draft_frame)
+            if str(self.language_frame) in self.lower_tabs.tabs():
+                self.lower_tabs.hide(self.language_frame)
+            self.user_draft_frame.configure(text="Draft for game")
+            self.regenerate_btn.configure(text="Generate Draft")
+            self.clear_draft_btn.configure(text="Clear")
+            self.f9_btn.configure(text="Generate Draft (F9)")
+            self.workflow_hint_var.set("macOS automatic input requires Accessibility and Automation access. Run Keyboard Test before enabling AFK or Auto Send. Use these buttons to control Role Weaver.")
+            self.translate_draft_btn.pack_forget()
+        if not initial:
+            self.translation_status_var.set(
+                "Translation mode enabled." if enabled else "Translation mode disabled."
+            )
 
     def _toggle_continuous_translation(self):
         self.settings["translation_continuous"] = bool(self.continuous_translation_var.get())
@@ -3036,7 +3106,10 @@ class NWNAIApp:
             self._replace_draft_text(self.ai_draft_text, text)
             self.bot._publish_draft(text)
             self.last_seen_draft_version = self.bot.last_draft_version
-            self.bot.translation_status = "Candidate selected. Translate it when ready."
+            self.bot.translation_status = (
+                "Candidate selected. Translate it when ready."
+                if self.translation_mode_var.get() else "Candidate selected. Review before pasting."
+            )
 
     def _refresh_history_files(self):
         if not self.bot:
@@ -3632,6 +3705,14 @@ class NWNAIApp:
         if not self.bot:
             return
         user_text = self.ai_draft_text.get("1.0", "end").strip()
+        if not self.translation_mode_var.get():
+            if not user_text:
+                self._append_log("[DRAFT] Draft box is empty.")
+                return
+            self.bot.prepare_correction_candidate(self.bot.last_draft or user_text, user_text)
+            self._append_log("[DRAFT] Be ready to click NWN during the 2-second countdown.")
+            self.bot.action_queue.put(("paste_existing_draft", user_text))
+            return
         game_text = self.translated_draft_text.get("1.0", "end").strip()
         languages_differ = self.settings.get("user_language", "English") != self.settings.get("game_language", "English")
         if languages_differ and (
@@ -3656,7 +3737,10 @@ class NWNAIApp:
             self.bot.last_draft_version += 1
             self.last_seen_draft_version = self.bot.last_draft_version
         if announce:
-            self._append_log("[DRAFT] Your-language draft cleared; game-language draft kept.")
+            self._append_log(
+                "[DRAFT] Your-language draft cleared; game-language draft kept."
+                if self.translation_mode_var.get() else "[DRAFT] Draft cleared."
+            )
 
     def clear_game_draft(self, announce=True):
         self._replace_draft_text(self.translated_draft_text, "")
@@ -3672,7 +3756,7 @@ class NWNAIApp:
     def clear_ai_draft(self):
         self.clear_user_draft(announce=False)
         self.clear_game_draft(announce=False)
-        self._append_log("[DRAFT] Both drafts cleared.")
+        self._append_log("[DRAFT] Both drafts cleared." if self.translation_mode_var.get() else "[DRAFT] Draft cleared.")
 
     def generate_draft(self):
         if self.bot:
@@ -3682,7 +3766,10 @@ class NWNAIApp:
     def generate_to_nwn(self):
         if self.bot:
             self.set_guidance_if_changed()
-            self._append_log("[F9] Generating a user-language reply, then translating it for review.")
+            self._append_log(
+                "[F9] Generating a user-language reply, then translating it for review."
+                if self.translation_mode_var.get() else "[F9] Generating a game-language draft for review."
+            )
             self.bot.action_queue.put(("generate_translation_draft", "manual"))
 
     def clear_context(self):

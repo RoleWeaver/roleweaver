@@ -1,13 +1,16 @@
-# Role Weaver v1.3.2 for macOS
+# Role Weaver v1.3.3 for macOS
 
-This is the stable macOS release following testing of the v1.3.2 preview. Download the ZIP for your Mac's processor: `arm64` for Apple Silicon or `x86_64` for Intel. The release Assets also include `INSTALL_MACOS.md` and SHA-256 checksums.
+The Apple Silicon and Intel builds include the same v1.3.3 client improvements
+as Windows and Linux: stable server identity across area changes, safer
+character selection, broader in-character evidence for player-approved
+character development, and a Translation Mode checkbox for either two editable
+language drafts or one game-language draft.
 
-Role Weaver supports NWN log discovery, character profiles, AI drafts, translation, edit recovery, backups, automatic replies, and AFK emotes. Automatic game input uses macOS System Events with foreground-process checks. Global function-key hotkeys remain disabled; use the on-screen controls.
+**Back up your Role Weaver data before updating.** Existing users can check for
+this stable release from the Updates tab. Quit the old app, download the ZIP for
+your Mac's processor, and replace `RoleWeaver.app` in Applications. Settings
+and profiles remain in `~/Library/Application Support/RoleWeaver`. See the
+included `INSTALL_MACOS.md` for permissions and first-launch instructions.
 
-The packaged app includes the Guardrails AI grammar data and runs a Guardrails validation check before publication. The Intel build uses a consistent OpenSSL library for its `cryptography` dependency. Both architectures are compiled, ad hoc signed, and checked by GitHub Actions.
-
-To enable game input, grant Role Weaver **Accessibility** access and allow its **Automation** request for System Events. Run **Keyboard Test** with NWN open before enabling Auto Send or AFK. The test pastes an unsent line that you can cancel with Escape.
-
-The app is not Apple notarized, so macOS may require **Open Anyway** on first launch. Personal data is stored in `~/Library/Application Support/RoleWeaver` and is kept when the app is replaced. See `INSTALL_MACOS.md` for installation and troubleshooting steps.
-
-The in-app updater checks stable macOS releases. To install this release over a preview, quit Role Weaver, replace `RoleWeaver.app` in Applications, then reopen it.
+The app is ad hoc signed and is not Apple notarized. Global function-key
+hotkeys remain disabled on macOS; use the on-screen controls.

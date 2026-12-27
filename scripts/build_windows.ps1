@@ -29,8 +29,8 @@ $addData = @(
     "--add-data=PLAYER_GUIDE.md;.",
     "--add-data=DM_GUIDE.md;.",
     "--add-data=AUTOMATIC_LOG_DETECTION.md;.",
-    "--add-data=RELEASE_NOTES_v1.3.2.md;.",
-    "--add-data=TESTING_v1.3.2.md;."
+    "--add-data=RELEASE_NOTES_v1.3.3.md;.",
+    "--add-data=TESTING_v1.3.3.md;."
 )
 
 # Include every tracked top-level guide, including installation and Vault submission.

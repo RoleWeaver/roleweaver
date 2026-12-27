@@ -14,12 +14,13 @@ Multiplayer servers have different policies on AI-assisted tools and generated c
 
 Role Weaver also provides character memory, relationship tracking, profiles, and other features that remain useful without generated dialogue, but still ensure to follow server policies.
 
-## Version 1.3.2
+## Version 1.3.3
 
-Fixes Guardrails AI loading in packaged Windows builds. The features and user
-workflow remain the same as v1.3.1.
-[Download v1.3.2](https://github.com/RoleWeaver/roleweaver/releases/tag/v1.3.2).
-Read [release notes](RELEASE_NOTES_v1.3.2.md) and [NWN2 logging](NWN2_LOGGING.md).
+Keeps server identity stable across area changes, broadens the in-character
+evidence used for player-approved character development, and adds a Translation
+Mode checkbox for either two language drafts or one game-language draft.
+[Download v1.3.3](https://github.com/RoleWeaver/roleweaver/releases/tag/v1.3.3).
+Read [release notes](RELEASE_NOTES_v1.3.3.md) and [NWN2 logging](NWN2_LOGGING.md).
 
 - Windows source and launchers are at the repository root.
 - Linux source and launchers are in [linux/](linux/README.md), preserving X11 and Ubuntu Wayland support.
@@ -33,8 +34,8 @@ Read [release notes](RELEASE_NOTES_v1.3.2.md) and [NWN2 logging](NWN2_LOGGING.md
 ## Download for Windows
 
 Use the latest release on the Role Weaver GitHub Releases page. For most users,
-download **`RoleWeaver-Setup-v1.3.2.exe`**. A portable build,
-**`RoleWeaver-Portable-v1.3.2.zip`**, is also provided.
+download **`RoleWeaver-Setup-v1.3.3.exe`**. A portable build,
+**`RoleWeaver-Portable-v1.3.3.zip`**, is also provided.
 
 Python is not required for either packaged Windows build. Early unsigned releases may trigger Microsoft SmartScreen.
 

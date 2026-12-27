@@ -98,6 +98,7 @@ class RoleWeaverSettings(TypedDict, total=False):
     user_language: str
     game_language: str
     translation_auto_detect: bool
+    translation_mode: bool
     translation_continuous: bool
     translation_protected_terms: str
 
@@ -162,6 +163,7 @@ def default_settings(default_log_path: str, *, keyboard_method: str) -> RoleWeav
         "user_language": "English",
         "game_language": "English",
         "translation_auto_detect": True,
+        "translation_mode": True,
         "translation_continuous": False,
         "translation_protected_terms": "",
     }

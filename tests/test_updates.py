@@ -102,7 +102,9 @@ class UpdateTests(unittest.TestCase):
             release("mac-v1.3.2"),
             release("v1.3.4"),
         ]
-        with patch.object(updates, "_request", return_value=json.dumps(payload).encode()) as request:
+        with patch.object(
+            updates, "_request", return_value=json.dumps(payload).encode()
+        ) as request:
             result = updates.check_latest("darwin")
         request.assert_called_once_with(updates.MAC_RELEASE_API, limit=2_000_000)
         self.assertEqual(result.version, "1.3.2")

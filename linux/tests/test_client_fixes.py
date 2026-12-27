@@ -5,6 +5,7 @@ from pathlib import Path
 import queue
 import threading
 import tkinter as tk
+from tkinter import ttk
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -91,6 +92,93 @@ class ClientFixTests(unittest.TestCase):
         self.assertEqual(bot.generate_reply(), "I noticed you arrived late.")
         instructions = bot.request_ai.call_args.args[0]
         self.assertIn("Write the draft in French", instructions)
+
+    def test_single_editor_mode_generates_in_game_language_without_translation(self):
+        bot = self.fixture.bot()
+        bot.settings.update(
+            user_language="French", game_language="German", translation_mode=False
+        )
+        event = {"speaker": "Alice", "channel": "Talk", "message": "Hallo",
+                 "self": False, "_mode": "IC"}
+        bot.context.append(event)
+        bot.last_external_event = event
+        bot.request_ai = Mock(return_value=SimpleNamespace(
+            text="Guten Abend", duration_seconds=0.1, model="test-model"
+        ))
+        bot.translation_service = Mock()
+        self.assertEqual(bot.generate_translation_draft(), "Guten Abend")
+        self.assertEqual(bot.last_draft, "Guten Abend")
+        bot.translation_service.translate.assert_not_called()
+        self.assertIn("Write the draft in German", bot.request_ai.call_args.args[0])
+        bot.revise_editor_draft({"language": "user", "seed": "Guten Abend", "mode": "shorter"})
+        self.assertIn("Write the draft in German", bot.request_ai.call_args.args[0])
+
+    def test_area_changes_keep_world_identity_and_new_connection_changes_it(self):
+        log = self.root / "nwclientLog1.txt"
+        log.write_text(
+            "Messages for: Sun Sep 6 17:02:32 2026\n"
+            "Welcome to The Dragon's Kneck!\n"
+            "*Now Entering The Harbor*\n", encoding="utf-8"
+        )
+        first = self.core.detect_world_from_log(log)
+        settings = {"server_profile": first["id"], "discovered_servers": {},
+                    "server_log_paths": {}}
+        self.core.register_discovered_server(settings, first)
+        log.write_text(
+            log.read_text(encoding="utf-8")
+            + "*Now Entering The Keep*\n", encoding="utf-8"
+        )
+        area_change = self.core.detect_world_from_log(log)
+        self.core.register_discovered_server(settings, area_change)
+        self.assertEqual(area_change["id"], first["id"])
+        self.assertEqual(len(settings["discovered_servers"]), 1)
+        log.write_text(
+            log.read_text(encoding="utf-8")
+            + "Connecting to server: Another World\n"
+            + "Welcome to Another World!\n", encoding="utf-8"
+        )
+        switched = self.core.detect_world_from_log(log)
+        self.core.register_discovered_server(settings, switched)
+        self.assertNotEqual(switched["id"], first["id"])
+        self.assertEqual(len(settings["discovered_servers"]), 2)
+        log.write_text(
+            log.read_text(encoding="utf-8")
+            + "Messages for: Sun Sep 6 18:02:32 2026\n"
+            + "Welcome to Third World!\n", encoding="utf-8"
+        )
+        next_session = self.core.detect_world_from_log(log)
+        self.core.register_discovered_server(settings, next_session)
+        self.assertNotEqual(next_session["id"], switched["id"])
+        self.assertEqual(len(settings["discovered_servers"]), 3)
+
+    def test_character_detection_does_not_guess_from_other_players_chat(self):
+        log = self.root / "nwclientLog1.txt"
+        log.write_text(
+            "Messages for: Sun Sep 6 17:02:32 2026\n"
+            "[OtherAccount] Alice: [Talk] Hello\n"
+            "[OtherAccount] Alice: [Talk] Again\n"
+            "[OtherAccount] Alice: [Talk] Still here\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(self.core.detect_recent_nwn_character(log), "")
+
+    def test_development_prompt_uses_all_ic_log_chat(self):
+        bot = self.fixture.bot()
+        events = [
+            {"speaker": "Hero", "channel": "Talk", "message": "I will help her.",
+             "self": True, "_mode": "IC"},
+            {"speaker": "Alice", "channel": "Talk", "message": "You have kept your word.",
+             "self": False, "_mode": "IC"},
+        ]
+        for event in events:
+            bot.add_chat_event(event)
+        journal_events = bot.summary_journal.events()
+        self.assertEqual(len(journal_events), 2)
+        _, prompt = bot._summary_prompt(journal_events)
+        self.assertIn("YOU [Talk]: I will help her.", prompt)
+        self.assertIn("Alice [Talk]: You have kept your word.", prompt)
+        self.assertIn("manually typed lines marked YOU", prompt)
+        self.assertIn("other characters' claims alone cannot establish", prompt)
 
     def test_translation_workflow_filters_self_chat_and_publishes_editable_drafts(self):
         bot = self.fixture.bot()
@@ -187,6 +275,47 @@ class ClientFixTests(unittest.TestCase):
         self.gui_method("_replace_draft_text")(editor, "Generated wording")
         editor.edit_undo()
         self.assertEqual(editor.get("1.0", "end").strip(), "My original wording")
+
+    def test_translation_mode_changes_visible_editors(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:
+            self.skipTest(f"A desktop display is required: {exc}")
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        upper = tk.PanedWindow(root)
+        activity = ttk.Frame(upper)
+        translation = ttk.Frame(upper)
+        upper.add(activity)
+        upper.add(translation)
+        editors = tk.PanedWindow(root)
+        user = ttk.LabelFrame(editors, text="Draft in your language")
+        game = ttk.LabelFrame(editors, text="Draft in game language")
+        editors.add(user)
+        editors.add(game)
+        tabs = ttk.Notebook(root)
+        language = ttk.Frame(tabs)
+        tabs.add(language, text="Language Settings")
+        app = SimpleNamespace(
+            translation_mode_var=tk.BooleanVar(root, value=False),
+            translation_frame=translation, upper_split=upper,
+            game_draft_frame=game, draft_editors=editors,
+            language_frame=language, lower_tabs=tabs, user_draft_frame=user,
+            regenerate_btn=ttk.Button(root), clear_draft_btn=ttk.Button(root),
+            f9_btn=ttk.Button(root), translate_draft_btn=ttk.Button(root),
+            workflow_hint_var=tk.StringVar(root), translation_status_var=tk.StringVar(root),
+        )
+        apply_mode = self.gui_method("_apply_translation_mode")
+        apply_mode(app, initial=True)
+        self.assertNotIn(str(translation), tuple(map(str, upper.panes())))
+        self.assertNotIn(str(game), tuple(map(str, editors.panes())))
+        self.assertEqual(tabs.tab(language, "state"), "hidden")
+        self.assertEqual(user.cget("text"), "Draft for game")
+        app.translation_mode_var.set(True)
+        apply_mode(app)
+        self.assertIn(str(translation), tuple(map(str, upper.panes())))
+        self.assertIn(str(game), tuple(map(str, editors.panes())))
+        self.assertEqual(tabs.tab(language, "state"), "normal")
 
     def test_each_clear_button_only_resets_its_own_draft(self):
         self.assertIn('text="Clear", command=self.clear_user_draft', self.source)

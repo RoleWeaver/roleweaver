@@ -1,11 +1,11 @@
 # Install Role Weaver on macOS
 
-This is the Role Weaver 1.3.2 release for macOS, compiled on macOS 15 for Apple Silicon and Intel Macs.
+This is the Role Weaver 1.3.3 release for macOS, compiled on macOS 15 for Apple Silicon and Intel Macs.
 
 ## 1. Download the correct ZIP
 
-1. Open the [macOS v1.3.2 release](https://github.com/RoleWeaver/roleweaver/releases/tag/mac-v1.3.2).
-2. Choose `RoleWeaver-v1.3.2-macOS-arm64.zip` for an Apple Silicon Mac (M-series chip), or `RoleWeaver-v1.3.2-macOS-x86_64.zip` for an Intel Mac. In **Apple menu → About This Mac**, Apple Silicon appears under **Chip** and Intel appears under **Processor**.
+1. Open the [macOS v1.3.3 release](https://github.com/RoleWeaver/roleweaver/releases/tag/mac-v1.3.3).
+2. Choose `RoleWeaver-v1.3.3-macOS-arm64.zip` for an Apple Silicon Mac (M-series chip), or `RoleWeaver-v1.3.3-macOS-x86_64.zip` for an Intel Mac. In **Apple menu → About This Mac**, Apple Silicon appears under **Chip** and Intel appears under **Processor**.
 3. Double-click the ZIP in Downloads to extract `RoleWeaver.app`. Drag the app to **Applications**. Replace an older `RoleWeaver.app` there if prompted, after closing it. Your profiles and settings are stored separately in `~/Library/Application Support/RoleWeaver`.
 
 ## 2. Open the app the first time

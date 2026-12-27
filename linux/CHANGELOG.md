@@ -1,3 +1,11 @@
+## 1.3.3 — Server identity, character development and draft layout
+
+- Keep a server profile stable across area changes and detect new connections
+  or log sessions without guessing the local character from remote chat.
+- Consider all in-character log chat for player-approved development proposals.
+- Add Translation Mode for either one game-language draft or the existing
+  two-editor translation workflow.
+
 ## 1.3.2 — Windows Guardrails packaging fix
 
 - Restore Guardrails AI availability in the Windows packaged client by bundling
